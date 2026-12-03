@@ -47,8 +47,8 @@ export default function SettingsScreen() {
       action: () => {
         Toast.show({
           type: 'info',
-          text1: 'Coming Soon',
-          text2: 'Language settings will be available soon',
+          text1: 'Language',
+          text2: 'English is currently the supported language.',
         });
       },
     },

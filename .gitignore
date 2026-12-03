@@ -36,6 +36,7 @@ yarn-error.*
 *.tsbuildinfo
 
 # sensitive credentials
+supabase/.temp/
 @von-etana__ismph-media-tracker-keystore-credentials.md
 secrets.json
 .env*

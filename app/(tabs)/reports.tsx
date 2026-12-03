@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -13,9 +13,11 @@ import {
   FlatList,
 } from 'react-native';
 import { useSelector, useDispatch } from 'react-redux';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { RootState, AppDispatch } from '@/src/store';
-import { submitReport } from '@/src/store/slices/reportsSlice';
+import { nanoid } from '@reduxjs/toolkit';
+import { Report } from "@/src/types";
+import { fetchAllReports, submitReport } from '@/src/store/slices/reportsSlice';
 import { Card } from '@/src/components/Card';
 import { Button } from '@/src/components/Button';
 import { FormInput } from '@/src/components/FormInput';
@@ -29,38 +31,6 @@ import { storageService } from '@/src/services/storageService';
 
 const { width } = Dimensions.get('window');
 
-interface DemoReport {
-  id: string;
-  title: string;
-  category: string;
-  description: string;
-  state: string;
-  status: string;
-  priority: string;
-  createdAt: string;
-  contactName?: string;
-  contactPhone?: string;
-  contactEmail?: string;
-  reporterName: string;
-}
-
-interface ChartData {
-  month?: string;
-  category?: string;
-  state?: string;
-  reports?: number;
-  count?: number;
-  percentage?: number;
-}
-
-interface PieData {
-  category?: string;
-  priority?: string;
-  status?: string;
-  count: number;
-  percentage: number;
-}
-
 const CATEGORIES = [
   'Service Quality',
   'Infrastructure',
@@ -71,75 +41,35 @@ const CATEGORIES = [
   'Others',
 ];
 
-const DEMO_REPORTS = [
-  {
-    id: '1',
-    title: 'Equipment Shortage at Ikeja PHC',
-    category: 'Equipment Shortage',
-    description: 'Critical shortage of medical equipment affecting patient care quality.',
-    state: 'Lagos',
-    status: 'pending',
-    priority: 'high',
-    createdAt: '2025-10-28',
-    contactName: 'John Doe',
-    contactPhone: '080-1234-5678',
-    reporterName: 'John Doe',
-  },
-  {
-    id: '2',
-    title: 'Excellent Service at Garki Hospital',
-    category: 'Service Quality',
-    description: 'Commendable service delivery and staff professionalism.',
-    state: 'Abuja',
-    status: 'approved',
-    priority: 'low',
-    createdAt: '2025-10-27',
-    contactName: 'Jane Smith',
-    contactEmail: 'jane@example.com',
-    reporterName: 'Jane Smith',
-  },
-];
-
-// Analytics data
-const ANALYTICS_DATA = {
-  overview: {
-    totalReports: 2,
-    pendingReports: 1,
-    approvedReports: 1,
-    totalUsers: 150,
-  },
-  trends: {
-    monthlyReports: [
-      { month: 'Aug', reports: 12 },
-      { month: 'Sep', reports: 18 },
-      { month: 'Oct', reports: 2 },
-    ],
-  },
-  byState: [
-    { state: 'Lagos', reports: 1, percentage: 50 },
-    { state: 'Abuja', reports: 1, percentage: 50 },
-  ],
-  byCategory: [
-    { category: 'Service Quality', count: 1, percentage: 50 },
-    { category: 'Equipment Shortage', count: 1, percentage: 50 },
-  ],
-  byPriority: [
-    { priority: 'High', count: 1, percentage: 50 },
-    { priority: 'Medium', count: 0, percentage: 0 },
-    { priority: 'Low', count: 1, percentage: 50 },
-  ],
-  byStatus: [
-    { status: 'Pending', count: 1, percentage: 50 },
-    { status: 'Approved', count: 1, percentage: 50 },
-  ],
-};
-
 export default function ReportsScreen() {
   const dispatch = useDispatch<AppDispatch>();
   const { profile } = useSelector((state: RootState) => state.auth);
-  const { loading } = useSelector((state: RootState) => state.reports);
+  const [allReports, setReports] = useState<Report[]>([]);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const sequence = useRef(0);
+  const submissionKey = useRef(nanoid());
+  const refresh = useCallback(async () => {
+    const request = ++sequence.current;
+    if (!profile) return;
+    setLoading(true);
+    setError('');
+    const result = await dispatch(fetchAllReports());
+    if (request !== sequence.current) return;
+    if (fetchAllReports.fulfilled.match(result)) setReports(result.payload);
+    else {setReports([]); setError(result.payload || 'Unable to load reports');}
+    setLoading(false);
+  }, [dispatch, profile]);
+  useFocusEffect(useCallback(() => {
+    setReports([]);
+    void refresh();
+    return () => {sequence.current++;};
+  }, [refresh]));
   const [showForm, setShowForm] = useState(false);
-  const [selectedTab, setSelectedTab] = useState<'all' | 'my' | 'pending'>('all');
+  const {filter} = useLocalSearchParams<{filter?:string}>();
+  const selectedTab = filter || 'all';
+  const setSelectedTab = (filter: string) => router.setParams({filter});
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
   const [uploadProgress, setUploadProgress] = useState<Record<string, number>>({});
 
@@ -257,6 +187,8 @@ export default function ReportsScreen() {
       return;
     }
 
+    if (!profile || submitting) return;
+    setSubmitting(true);
     try {
       let uploadedUrls: string[] = [];
       
@@ -272,21 +204,16 @@ export default function ReportsScreen() {
           selectedImages,
           (uri, progress) => {
             setUploadProgress(prev => ({ ...prev, [uri]: progress }));
-          }
+          },
+          "report-attachments", profile.id
         );
         uploadedUrls = uploadResults
           .filter(res => res.url !== null)
           .map(res => res.url as string);
           
         if (uploadedUrls.length < selectedImages.length) {
-          Alert.alert(
-            'Upload Warning',
-            `Only ${uploadedUrls.length} of ${selectedImages.length} photos were uploaded successfully. Do you want to proceed?`,
-            [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Proceed', onPress: () => finalizeSubmission(uploadedUrls) }
-            ]
-          );
+          await storageService.deleteFiles(uploadedUrls, 'report-attachments');
+          Toast.show({type:'error', text1:'Photo upload incomplete', text2:'Your draft is still here. Please retry.'});
           return;
         }
       }
@@ -299,12 +226,13 @@ export default function ReportsScreen() {
         text1: 'Submission Failed',
         text2: errorMessage,
       });
-    }
+    } finally { setSubmitting(false); }
   };
 
   const finalizeSubmission = async (mediaUrls: string[]) => {
     try {
-      await dispatch(submitReport({
+      const saved = await dispatch(submitReport({
+        submission_key: submissionKey.current,
         ...formData,
         user_id: profile?.id || '',
         media_urls: mediaUrls,
@@ -313,11 +241,16 @@ export default function ReportsScreen() {
         reporter_address: formData.reporterAddress,
       })).unwrap();
 
+      submissionKey.current = nanoid();
+      const unused = mediaUrls.filter(path => !saved.media_urls?.includes(path));
+      if (unused.length) await storageService.deleteFiles(unused, 'report-attachments');
+
       Toast.show({
         type: 'success',
         text1: 'Report Submitted',
-        text2: `Your report has been submitted to the ${formData.state} program officer`,
+        text2: `Your report has been saved for review in ${formData.state}`,
       });
+      refresh();
       setShowForm(false);
       setSelectedImages([]);
       setFormData({
@@ -340,66 +273,24 @@ export default function ReportsScreen() {
     }
   };
 
-  const renderReport = (report: DemoReport) => (
+  const renderReport = (report: Report) => (
     <Card key={report.id} style={styles.reportCard} variant="outlined">
       <View style={styles.reportHeader}>
         <View style={styles.reportHeaderLeft}>
           <Badge label={report.status.toUpperCase()} variant={report.status} type="status" />
           <Badge label={report.priority.toUpperCase()} variant={report.priority} type="priority" style={{ marginLeft: SPACING.xs }} />
         </View>
-        <Text style={styles.reportDate}>{new Date(report.createdAt).toLocaleDateString()}</Text>
+        <Text style={styles.reportDate}>{new Date(report.created_at).toLocaleDateString()}</Text>
       </View>
 
       <Text style={styles.reportTitle}>{report.title}</Text>
       <Text style={styles.reportCategory}>{report.category} • {report.state}</Text>
       <Text style={styles.reportDescription} numberOfLines={2}>{report.description}</Text>
 
-      {report.contactName && (
-        <Text style={styles.reportContact}>Contact: {report.contactName}</Text>
+      {report.reporter_name && (
+        <Text style={styles.reportContact}>Contact: {report.reporter_name}</Text>
       )}
     </Card>
-  );
-
-  const renderMetricCard = (title: string, value: number, IconComponent: LucideIcon, color: string) => (
-    <Card style={styles.metricCard} variant="elevated">
-      <View style={styles.metricIcon}>
-        <IconComponent size={24} color={color} />
-      </View>
-      <Text style={styles.metricValue}>{value.toLocaleString()}</Text>
-      <Text style={styles.metricTitle}>{title}</Text>
-    </Card>
-  );
-
-  const renderChartBar = (data: ChartData, maxValue: number) => (
-    <View key={data.month || data.category || data.state} style={styles.chartBar}>
-      <View style={styles.barContainer}>
-        <View
-          style={[styles.barFill, {
-            width: `${((data.reports || data.count || data.percentage || 0) / maxValue) * 100}%`,
-            backgroundColor: COLORS.primary
-          }]}
-        />
-      </View>
-      <Text style={styles.barLabel}>{data.month || data.category || data.state}</Text>
-      <Text style={styles.barValue}>{data.reports || data.count || data.percentage}</Text>
-    </View>
-  );
-
-  const renderPieSegment = (data: PieData, total: number) => (
-    <View key={data.category || data.priority || data.status} style={styles.pieSegment}>
-      <View style={styles.segmentInfo}>
-        <Text style={styles.segmentLabel}>{data.category || data.priority || data.status}</Text>
-        <Text style={styles.segmentValue}>{data.count} ({data.percentage}%)</Text>
-      </View>
-      <View style={styles.segmentBar}>
-        <View
-          style={[styles.segmentFill, {
-            width: `${data.percentage}%`,
-            backgroundColor: COLORS.primary
-          }]}
-        />
-      </View>
-    </View>
   );
 
   return (
@@ -435,15 +326,19 @@ export default function ReportsScreen() {
         >
           <Text style={[styles.tabText, selectedTab === 'pending' && styles.tabTextActive]}>Pending</Text>
         </TouchableOpacity>
+        <TouchableOpacity style={[styles.tab, selectedTab === "approved" && styles.tabActive]} onPress={() => setSelectedTab("approved")}><Text style={[styles.tabText, selectedTab === "approved" && styles.tabTextActive]}>Approved</Text></TouchableOpacity>
       </View>
 
       <FlatList
         style={styles.content}
-        data={DEMO_REPORTS.filter(report => {
-          if (selectedTab === 'pending') return report.status === 'pending';
-          if (selectedTab === 'my') return report.reporterName === profile?.full_name;
+        data={allReports.filter(report => {
+          if (selectedTab === 'pending' || selectedTab === 'approved') return report.status === selectedTab;
+          if (selectedTab === 'my') return report.user_id === profile?.id;
           return true;
         })}
+        refreshing={loading}
+        onRefresh={refresh}
+        ListEmptyComponent={<Text>{error || (loading ? 'Loading reports…' : 'No reports found.')}</Text>}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <View style={{ paddingHorizontal: SPACING.md }}>
@@ -453,24 +348,24 @@ export default function ReportsScreen() {
         ListHeaderComponent={
           <>
             <View style={styles.statsRow}>
-              <TouchableOpacity onPress={() => router.push('/reports/total')}>
+              <TouchableOpacity onPress={() => setSelectedTab('all')}>
                 <Card style={styles.statCard} variant="elevated">
                   <FileText size={24} color={COLORS.info} />
-                  <Text style={styles.statValue}>{ANALYTICS_DATA.overview.totalReports}</Text>
+                  <Text style={styles.statValue}>{allReports.length}</Text>
                   <Text style={styles.statLabel}>Total</Text>
                 </Card>
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => router.push('/reports/pending')}>
+              <TouchableOpacity onPress={() => setSelectedTab('pending')}>
                 <Card style={styles.statCard} variant="elevated">
                   <Clock size={24} color={COLORS.warning} />
-                  <Text style={styles.statValue}>{ANALYTICS_DATA.overview.pendingReports}</Text>
+                  <Text style={styles.statValue}>{allReports.filter(r => r.status === 'pending').length}</Text>
                   <Text style={styles.statLabel}>Pending</Text>
                 </Card>
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => router.push('/reports/approved')}>
+              <TouchableOpacity onPress={() => setSelectedTab('approved')}>
                 <Card style={styles.statCard} variant="elevated">
                   <CheckCircle size={24} color={COLORS.success} />
-                  <Text style={styles.statValue}>{ANALYTICS_DATA.overview.approvedReports}</Text>
+                  <Text style={styles.statValue}>{allReports.filter(r => r.status === 'approved').length}</Text>
                   <Text style={styles.statLabel}>Approved</Text>
                 </Card>
               </TouchableOpacity>
@@ -649,7 +544,7 @@ export default function ReportsScreen() {
 
             <View style={styles.formActions}>
               <Button title="Cancel" onPress={() => setShowForm(false)} variant="outline" style={{ flex: 1, marginRight: SPACING.sm }} />
-              <Button title="Submit Report" onPress={handleSubmit} loading={loading} style={{ flex: 1 }} />
+              <Button title="Submit Report" onPress={handleSubmit} loading={submitting} style={{ flex: 1 }} />
             </View>
           </ScrollView>
         </View>
@@ -660,7 +555,7 @@ export default function ReportsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
-  header: { backgroundColor: COLORS.primary, padding: SPACING.lg, paddingTop: SPACING.xl + 20, alignItems: 'center' },
+  header: { backgroundColor: COLORS.primary, padding: SPACING.md, paddingTop: SPACING.sm, alignItems: 'center' },
   logo: { width: 60, height: 60, marginBottom: SPACING.sm },
   headerTitle: { ...TYPOGRAPHY.h2, color: COLORS.white },
   headerSubtitle: { ...TYPOGRAPHY.body2, color: COLORS.white, opacity: 0.9, marginTop: SPACING.xs },

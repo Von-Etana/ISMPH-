@@ -9,13 +9,18 @@ const supabaseUrl = 'https://dviqdzynwapmvoerlvwg.supabase.co';
 // IMPORTANT: Use the SERVICE ROLE KEY (not anon key) - get from Supabase Dashboard > Settings > API
 // The service role key bypasses Row Level Security and can create users
 const supabaseServiceKey = 'YOUR_SERVICE_ROLE_KEY_HERE'; // Get from Supabase Dashboard > Settings > API
+const temporaryPassword = process.env.ADMIN_TEMP_PASSWORD;
+
+if (!temporaryPassword || temporaryPassword.length < 12) {
+  throw new Error('Set ADMIN_TEMP_PASSWORD to a strong temporary password before running this script.');
+}
 
 const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
 const adminUsers = [
   {
     email: 'ysabuwa@Ismph.org',
-    password: 'TempPass123!', // Change this to a secure password
+    password: temporaryPassword,
     full_name: 'Sabuwa Yahaya',
     state: 'Kano',
     phone: '+2348039627357',
@@ -23,7 +28,7 @@ const adminUsers = [
   },
   {
     email: 'mpeace@Ismph.org',
-    password: 'TempPass123!', // Change this to a secure password
+    password: temporaryPassword,
     full_name: 'Peace Micheal',
     state: 'Lagos',
     phone: '+2348033642943',
@@ -31,7 +36,7 @@ const adminUsers = [
   },
   {
     email: 'abako@Ismph.org',
-    password: 'TempPass123!', // Change this to a secure password
+    password: temporaryPassword,
     full_name: 'Bako Abdul Usman',
     state: 'Kaduna',
     phone: '+234806074537',
@@ -87,8 +92,7 @@ async function createAdminUsers() {
   }
 
   console.log('\nAdmin user creation completed!');
-  console.log('\nIMPORTANT: Please change the temporary passwords immediately!');
-  console.log('Temporary password used: TempPass123!');
+  console.log('\nIMPORTANT: Change the temporary password immediately after first login.');
 }
 
 createAdminUsers().catch(console.error);

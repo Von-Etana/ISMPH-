@@ -39,7 +39,12 @@ export default function AuthScreen() {
         const role = accountType === 'staff' ? 'pending_staff' : 'public';
         // Only pass state for staff accounts
         const userState = accountType === 'staff' ? state : '';
-        await dispatch(signUp({ email, password, fullName, role, state: userState })).unwrap();
+        const result = await dispatch(signUp({ email, password, fullName, role, state: userState })).unwrap();
+        if (!result) {
+          setIsSignUp(false);
+          Toast.show({ type: 'info', text1: 'Check your email to confirm your account' });
+          return;
+        }
         Toast.show({
           type: 'success',
           text1: 'Account Created',
@@ -80,7 +85,7 @@ export default function AuthScreen() {
 
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: 'ismph://reset-password',
+        redirectTo: Platform.OS === 'web' ? window.location.origin + '/auth/reset-password' : 'ismph://auth/reset-password',
       });
 
       if (error) throw error;

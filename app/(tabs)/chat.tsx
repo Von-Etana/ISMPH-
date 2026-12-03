@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -48,7 +48,7 @@ export default function ChatScreen() {
   const [chatHistory, setChatHistory] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSending, setIsSending] = useState(false);
-  const [realtimeUnsubscribe, setRealtimeUnsubscribe] = useState<(() => void) | null>(null);
+  const realtimeUnsubscribe = useRef<(() => void) | null>(null);
   const chatService = ChatService.getInstance();
 
   // Staff and admin users can access this feature
@@ -76,14 +76,14 @@ export default function ChatScreen() {
           return [...prev, newMessage];
         });
       });
-      setRealtimeUnsubscribe(() => unsubscribe);
+      realtimeUnsubscribe.current = unsubscribe;
     }
 
     // Cleanup subscription when zone changes or component unmounts
     return () => {
-      if (realtimeUnsubscribe) {
-        realtimeUnsubscribe();
-        setRealtimeUnsubscribe(null);
+      if (realtimeUnsubscribe.current) {
+        realtimeUnsubscribe.current();
+        realtimeUnsubscribe.current = null;
       }
     };
   }, [selectedZone, chatService]);
@@ -407,7 +407,7 @@ export default function ChatScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
-  header: { backgroundColor: COLORS.primary, padding: SPACING.lg, paddingTop: SPACING.xl + 20 },
+  header: { backgroundColor: COLORS.primary, padding: SPACING.md, paddingTop: SPACING.sm },
   headerTitle: { ...TYPOGRAPHY.h2, color: COLORS.white },
   headerSubtitle: { ...TYPOGRAPHY.body2, color: COLORS.white, opacity: 0.9, marginTop: SPACING.xs },
   content: { flex: 1 },

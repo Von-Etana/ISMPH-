@@ -4,32 +4,9 @@ import { supabase } from '../supabase';
 // Mock Supabase
 jest.mock('../supabase', () => ({
   supabase: {
-    from: jest.fn(() => ({
-      select: jest.fn(() => ({
-        eq: jest.fn(() => ({
-          order: jest.fn(() => ({
-            data: [],
-            error: null,
-          })),
-        })),
-      })),
-      insert: jest.fn(() => ({
-        select: jest.fn(() => ({
-          single: jest.fn(() => ({
-            data: null,
-            error: null,
-          })),
-        })),
-      })),
-      channel: jest.fn(() => ({
-        on: jest.fn(() => ({
-          subscribe: jest.fn(() => ({
-            unsubscribe: jest.fn(),
-          })),
-        })),
-      })),
-      removeChannel: jest.fn(),
-    })),
+    from: jest.fn(),
+    channel: jest.fn(),
+    removeChannel: jest.fn(),
   },
 }));
 
@@ -191,9 +168,7 @@ describe('ChatService', () => {
     it('should get message count for a zone', async () => {
       (supabase.from as jest.Mock).mockReturnValue({
         select: jest.fn(() => ({
-          eq: jest.fn(() => ({
-            head: jest.fn(() => Promise.resolve({ count: 5, error: null })),
-          })),
+          eq: jest.fn(() => Promise.resolve({ count: 5, error: null })),
         })),
       });
 
@@ -204,9 +179,7 @@ describe('ChatService', () => {
     it('should return 0 on error', async () => {
       (supabase.from as jest.Mock).mockReturnValue({
         select: jest.fn(() => ({
-          eq: jest.fn(() => ({
-            head: jest.fn(() => Promise.resolve({ count: null, error: new Error('Count error') })),
-          })),
+          eq: jest.fn(() => Promise.resolve({ count: null, error: new Error('Count error') })),
         })),
       });
 

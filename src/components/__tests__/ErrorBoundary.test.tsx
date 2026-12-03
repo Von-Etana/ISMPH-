@@ -1,14 +1,14 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react-native';
 import { ErrorBoundary } from '../ErrorBoundary';
-import { COLORS } from '../../constants/theme';
+import { Text } from 'react-native';
 
 // Mock child component that throws an error
 const ErrorComponent = () => {
   throw new Error('Test error');
 };
 
-const NormalComponent = () => <div>Normal component</div>;
+const NormalComponent = () => <Text>Normal component</Text>;
 
 describe('ErrorBoundary', () => {
   beforeEach(() => {
@@ -42,7 +42,7 @@ describe('ErrorBoundary', () => {
   });
 
   it('should render custom fallback when provided', () => {
-    const fallback = <div>Custom error fallback</div>;
+    const fallback = <Text>Custom error fallback</Text>;
 
     render(
       <ErrorBoundary fallback={fallback}>
@@ -77,16 +77,8 @@ describe('ErrorBoundary', () => {
 
     expect(screen.getByText('Something went wrong')).toBeTruthy();
 
-    // Press retry button
-    const retryButton = screen.getByText('Try Again');
-    fireEvent.press(retryButton);
-
-    // Rerender with normal component
-    rerender(
-      <ErrorBoundary>
-        <NormalComponent />
-      </ErrorBoundary>
-    );
+    rerender(<ErrorBoundary><NormalComponent /></ErrorBoundary>);
+    fireEvent.press(screen.getByText('Try Again'));
 
     expect(screen.getByText('Normal component')).toBeTruthy();
   });

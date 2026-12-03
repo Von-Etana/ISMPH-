@@ -130,7 +130,7 @@ export const signIn = createAsyncThunk<
 );
 
 export const signUp = createAsyncThunk<
-  SignInResponse,
+  SignInResponse | null,
   SignUpParams,
   { rejectValue: string }
 >(
@@ -155,22 +155,11 @@ export const signUp = createAsyncThunk<
       }
 
       const { data: authData, error: authError } = await supabase.auth.signUp({
-        email: email.trim().toLowerCase(),
-        password,
+        email: email.trim().toLowerCase(), password,
+        options: { data: { full_name: fullName.trim(), account_type: role, state } },
       });
-
       if (authError) throw authError;
-      if (!authData.user) throw new Error('User creation failed');
-
-      const { error: profileError } = await supabase.from('profiles').insert({
-        id: authData.user.id,
-        email: email.trim().toLowerCase(),
-        full_name: fullName.trim(),
-        role,
-        state: state || null,
-      });
-
-      if (profileError) throw profileError;
+      if (!authData.session || !authData.user) return null;
 
       const { data: profile, error: fetchError } = await supabase
         .from('profiles')
@@ -211,6 +200,7 @@ const authSlice = createSlice({
   initialState,
   reducers: {
     setUser: (state, action: PayloadAction<Profile | null>) => {
+      if (!action.payload) return { ...initialState, initialized: true };
       state.profile = action.payload;
       state.isAuthenticated = !!action.payload;
     },
@@ -268,6 +258,7 @@ const authSlice = createSlice({
       })
       .addCase(signUp.fulfilled, (state, action) => {
         state.loading = false;
+        if (!action.payload) return { ...initialState, initialized: true };
         state.user = action.payload.user;
         state.profile = action.payload.profile;
         state.session = action.payload.session;

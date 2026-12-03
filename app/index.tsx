@@ -22,13 +22,6 @@ export default function Index() {
     return () => clearTimeout(timer);
   }, []);
 
-  useEffect(() => {
-    // Attempt to restore session on app start
-    if (!initialized) {
-      dispatch(restoreSession());
-    }
-  }, [initialized, dispatch]);
-
   // Handle navigation after mount and initialization
   useEffect(() => {
     if (!isMounted || !initialized || loading) return;

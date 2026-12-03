@@ -6,21 +6,23 @@ import { router } from 'expo-router';
 import { useEffect } from 'react';
 
 export default function AdminLayout() {
-  const { user, isAuthenticated } = useSelector((state: RootState) => state.auth);
+  const { profile, initialized, isAuthenticated } = useSelector((state: RootState) => state.auth);
 
+  const isAdmin = profile?.role === "super_admin" || profile?.role === "state_admin";
   useEffect(() => {
+    if (!initialized) return;
     if (!isAuthenticated) {
       router.replace('/auth');
       return;
     }
 
-    if (user?.role !== 'admin') {
+    if (!isAdmin) {
       router.replace('/(tabs)');
       return;
     }
-  }, [isAuthenticated, user]);
+  }, [isAuthenticated, initialized, isAdmin]);
 
-  if (!isAuthenticated || user?.role !== 'admin') {
+  if (!isAuthenticated || !isAdmin) {
     return null;
   }
 

@@ -1,3 +1,5 @@
+For current installation and upgrades, follow [Database setup](DATABASE_SETUP.md) and the ordered migrations.
+
 # ISMPH Media Tracker
 
 A mobile application for tracking health media reports and disease surveillance in Nigeria.
@@ -75,7 +77,7 @@ ISMPH--1/
 │   │   ├── supabase.ts   # Supabase client
 │   │   ├── logger.ts     # Logging service
 │   │   ├── chatService.ts
-│   │   └── newsApi.ts
+│   │   └── newsService.ts
 │   ├── store/            # Redux store and slices
 │   └── types/            # TypeScript type definitions
 ├── assets/               # Images, fonts, etc.
@@ -101,7 +103,7 @@ The app requires a Supabase database with the following tables:
 - `messages` - Chat messages
 - `news` - News articles
 
-See `database_schema.sql` for the complete schema.
+See the ordered SQL files in `supabase/migrations` for the schema and access policies.
 
 ## Environment Variables
 

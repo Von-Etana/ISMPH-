@@ -1,3 +1,5 @@
+import { supabase } from '@/src/services/supabase';
+import { useFeedbackRecords } from '@/src/services/feedbackRecords';
 import React, { useState } from 'react';
 import {
   View,
@@ -37,57 +39,7 @@ interface AdminFeedback {
   actionTaken: string | null;
   adminMessage: string | null;
   submittedAt: string;
-  reporterName: string;
-  reporterEmail: string;
 }
-
-const ADMIN_FEEDBACK_DATA = [
-  {
-    id: '1',
-    facility: 'Ikeja Primary Healthcare Centre',
-    issue: 'Equipment Shortage',
-    category: 'Equipment Shortage',
-    tags: ['Urgent', 'Equipment'],
-    description: 'X-ray machine not working for 2 weeks',
-    status: 'pending',
-    isRead: true,
-    actionTaken: 'Under review by state admin',
-    adminMessage: 'We have received your report. Our technical team will visit the facility within 48 hours.',
-    submittedAt: '2025-10-28T10:30:00',
-    reporterName: 'John Doe',
-    reporterEmail: 'john@example.com',
-  },
-  {
-    id: '2',
-    facility: 'Lekki PHC',
-    issue: 'Excellent Staff Service',
-    category: 'Service Quality',
-    tags: ['Compliment', 'Staff'],
-    description: 'Nurses were very professional and caring',
-    status: 'resolved',
-    isRead: true,
-    actionTaken: 'Feedback shared with staff',
-    adminMessage: 'Thank you for your positive feedback! We have commended the staff for their excellent service.',
-    submittedAt: '2025-10-25T14:20:00',
-    reporterName: 'Jane Smith',
-    reporterEmail: 'jane@example.com',
-  },
-  {
-    id: '3',
-    facility: 'Victoria Island Health Center',
-    issue: 'Long Wait Times',
-    category: 'Wait Times',
-    tags: ['Complaint', 'Routine'],
-    description: 'Waited 3 hours for consultation',
-    status: 'critical',
-    isRead: false,
-    actionTaken: null,
-    adminMessage: null,
-    submittedAt: '2025-10-27T09:15:00',
-    reporterName: 'Ahmed Musa',
-    reporterEmail: 'ahmed@example.com',
-  },
-];
 
 export default function AdminFeedbackScreen() {
   const [selectedFeedback, setSelectedFeedback] = useState<AdminFeedback | null>(null);
@@ -96,59 +48,33 @@ export default function AdminFeedbackScreen() {
   const [actionText, setActionText] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
 
-  const filteredFeedback = ADMIN_FEEDBACK_DATA.filter(feedback =>
+  const {records,error,refresh} = useFeedbackRecords();
+  const filteredFeedback = records.filter(feedback =>
     filterStatus === 'all' || feedback.status === filterStatus
   );
 
-  const handleSendResponse = () => {
-    if (!responseText.trim()) {
-      Toast.show({
-        type: 'error',
-        text1: 'Response Required',
-        text2: 'Please enter a response message',
-      });
-      return;
+  async function save(id: string, patch: Record<string, string | boolean>) {
+    const result = await supabase.from('feedback').update(patch).eq('id',id).select('id').single();
+    if (result.error) {Toast.show({type:'error',text1:'Update failed',text2:result.error.message}); return false;}
+    refresh();
+    return true;
+  }
+
+  async function handleSendResponse() {
+    if (!selectedFeedback || !responseText.trim()) {
+      Toast.show({type:'error',text1:'Enter a response'}); return;
     }
-
-    Toast.show({
-      type: 'success',
-      text1: 'Response Sent',
-      text2: 'Your response has been sent to the user',
-    });
-
+    if (!await save(selectedFeedback.id,{admin_message:responseText.trim(),action_taken:actionText.trim(),is_read:true})) return;
     setShowResponseModal(false);
+    setSelectedFeedback(null);
     setResponseText('');
     setActionText('');
-  };
+    Toast.show({type:'success',text1:'Response saved'});
+  }
 
-  const handleMarkAsRead = (feedbackId: string) => {
-    Toast.show({
-      type: 'success',
-      text1: 'Marked as Read',
-      text2: 'Feedback has been marked as read',
-    });
-  };
-
-  const handleTakeAction = (feedbackId: string) => {
-    if (!actionText.trim()) {
-      Toast.show({
-        type: 'error',
-        text1: 'Action Required',
-        text2: 'Please describe the action taken',
-      });
-      return;
-    }
-
-    Toast.show({
-      type: 'success',
-      text1: 'Action Recorded',
-      text2: 'Action has been recorded and user notified',
-    });
-
-    setShowResponseModal(false);
-    setResponseText('');
-    setActionText('');
-  };
+  async function handleMarkAsRead(id: string) {
+    if (await save(id,{is_read:true})) setSelectedFeedback(current => current?.id === id ? {...current,isRead:true} : current);
+  }
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -194,7 +120,6 @@ export default function AdminFeedbackScreen() {
         </View>
 
         <View style={styles.feedbackMeta}>
-          <Text style={styles.reporterName}>By: {feedback.reporterName}</Text>
           {feedback.actionTaken && (
             <View style={styles.actionBadge}>
               <CheckCircle size={14} color={COLORS.success} />
@@ -255,29 +180,30 @@ export default function AdminFeedbackScreen() {
         <View style={styles.statsRow}>
           <Card style={styles.statCard} variant="elevated">
             <MessageSquare size={24} color={COLORS.info} />
-            <Text style={styles.statValue}>{ADMIN_FEEDBACK_DATA.length}</Text>
+            <Text style={styles.statValue}>{records.length}</Text>
             <Text style={styles.statLabel}>Total Feedback</Text>
           </Card>
           <Card style={styles.statCard} variant="elevated">
             <Clock size={24} color={COLORS.warning} />
-            <Text style={styles.statValue}>{ADMIN_FEEDBACK_DATA.filter(f => f.status === 'pending').length}</Text>
+            <Text style={styles.statValue}>{records.filter(f => f.status === 'pending').length}</Text>
             <Text style={styles.statLabel}>Pending</Text>
           </Card>
           <Card style={styles.statCard} variant="elevated">
             <AlertCircle size={24} color={COLORS.error} />
-            <Text style={styles.statValue}>{ADMIN_FEEDBACK_DATA.filter(f => f.status === 'critical').length}</Text>
+            <Text style={styles.statValue}>{records.filter(f => f.status === 'critical').length}</Text>
             <Text style={styles.statLabel}>Critical</Text>
           </Card>
         </View>
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Feedback Items ({filteredFeedback.length})</Text>
+          {error && <Text>{error}</Text>}
           {filteredFeedback.map(renderFeedbackCard)}
         </View>
       </ScrollView>
 
       {/* Feedback Detail Modal */}
-      <Modal visible={!!selectedFeedback} animationType="slide" presentationStyle="pageSheet">
+      <Modal visible={!!selectedFeedback && !showResponseModal} animationType="slide" presentationStyle="pageSheet">
         {selectedFeedback && (
           <View style={styles.modalContainer}>
             <View style={styles.modalHeader}>
@@ -325,12 +251,6 @@ export default function AdminFeedbackScreen() {
                 <Text style={styles.descriptionText}>{selectedFeedback.description}</Text>
               </Card>
 
-              <Card style={styles.reporterCard} variant="outlined">
-                <Text style={styles.reporterTitle}>Reporter Information</Text>
-                <Text style={styles.reporterInfo}>Name: {selectedFeedback.reporterName}</Text>
-                <Text style={styles.reporterInfo}>Email: {selectedFeedback.reporterEmail}</Text>
-              </Card>
-
               <Text style={styles.submittedDate}>
                 Submitted: {new Date(selectedFeedback.submittedAt).toLocaleString()}
               </Text>
@@ -370,7 +290,6 @@ export default function AdminFeedbackScreen() {
                     title="Mark as Read"
                     onPress={() => {
                       handleMarkAsRead(selectedFeedback.id);
-                      setSelectedFeedback({ ...selectedFeedback, isRead: true });
                     }}
                     variant="outline"
                     style={{ flex: 1, marginRight: SPACING.sm }}

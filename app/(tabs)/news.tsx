@@ -122,7 +122,7 @@ export default function NewsScreen() {
   const { category: initialCategory } = useLocalSearchParams<{ category?: string }>();
   const normalizedInitialCategory = initialCategory ? normalizeCategory(initialCategory) : 'All';
   const dispatch = useDispatch<AppDispatch>();
-  const { articles: newsArticles, loading: newsLoading } = useSelector((state: RootState) => state.news);
+  const { articles: newsArticles, liveArticles, loading: newsLoading, error: newsError } = useSelector((state: RootState) => state.news);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSource, setSelectedSource] = useState('All');
@@ -132,20 +132,27 @@ export default function NewsScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
-    dispatch(fetchApprovedNews());
+    void dispatch(fetchApprovedNews());
+    void dispatch(fetchTopHeadlines());
   }, [dispatch]);
 
   // Combined data using useMemo for performance and sorting
   const allCombinedData = useMemo(() => {
     const mediaReportsData = convertMediaReports(ALL_MEDIA_REPORTS);
     const dbArticles = convertNewsArticles(newsArticles);
+    const liveNewsData = convertNewsArticles(liveArticles);
     const staticNewsData = convertNewsArticles(ALL_NEWS_DATA);
 
     // Combine and sort by date descending
-    return [...mediaReportsData, ...dbArticles, ...staticNewsData]
+    const fallbackNews = dbArticles.length || liveNewsData.length ? [] : staticNewsData;
+    const unique = new Map<string, CombinedNewsItem>();
+    for (const item of [...mediaReportsData, ...dbArticles, ...liveNewsData, ...fallbackNews]) {
+      unique.set(item.link || `${item.source}:${item.title}`, item);
+    }
+    return Array.from(unique.values())
       .filter(item => item.status === 'approved')
       .sort((a, b) => b.sortDate - a.sortDate);
-  }, [newsArticles]);
+  }, [newsArticles, liveArticles]);
 
   // Get unique categories for the filters, unified
   const categoriesList = useMemo(() => {
@@ -371,6 +378,11 @@ export default function NewsScreen() {
       <View style={styles.resultsHeader}>
         <Text style={styles.resultsCount}>{filteredData.length} results found</Text>
       </View>
+      {newsError && liveArticles.length === 0 && (
+        <Text style={{ color: COLORS.warning, paddingHorizontal: SPACING.md, paddingBottom: SPACING.sm }}>
+          Live news is unavailable. Showing the latest approved articles.
+        </Text>
+      )}
 
       <FlatList
         data={filteredData}
@@ -395,7 +407,7 @@ const styles = StyleSheet.create({
   header: {
     backgroundColor: COLORS.primary,
     padding: SPACING.lg,
-    paddingTop: SPACING.xl + 20,
+    paddingTop: SPACING.sm,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

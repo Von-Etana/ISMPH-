@@ -1,10 +1,10 @@
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import { NewsArticle, NewsStatus } from '../../types';
-import { newsAPIService } from '../../services/newsApi';
 import { newsService } from '../../services/newsService';
 
 interface NewsState {
   articles: NewsArticle[];
+  liveArticles: NewsArticle[];
   allArticles: NewsArticle[]; // For admin use
   loading: boolean;
   error: string | null;
@@ -13,6 +13,7 @@ interface NewsState {
 
 const initialState: NewsState = {
   articles: [],
+  liveArticles: [],
   allArticles: [],
   loading: false,
   error: null,
@@ -24,8 +25,7 @@ export const fetchNewsFromAPI = createAsyncThunk(
   'news/fetchFromAPI',
   async (query: string = 'health Nigeria', { rejectWithValue }) => {
     try {
-      const articles = await newsAPIService.getHealthNews(query);
-      return articles;
+      return await newsService.syncLatestNews();
     } catch (error: any) {
       return rejectWithValue(error.message || 'Failed to fetch news from API');
     }
@@ -36,8 +36,7 @@ export const fetchTopHeadlines = createAsyncThunk(
   'news/fetchTopHeadlines',
   async (_, { rejectWithValue }) => {
     try {
-      const articles = await newsAPIService.getTopHealthHeadlines();
-      return articles;
+      return await newsService.syncLatestNews();
     } catch (error: any) {
       return rejectWithValue(error.message || 'Failed to fetch headlines');
     }
@@ -127,10 +126,23 @@ const newsSlice = createSlice({
       })
       .addCase(fetchNewsFromAPI.fulfilled, (state, action) => {
         state.loading = false;
-        state.articles = action.payload as unknown as NewsArticle[];
+        state.liveArticles = action.payload as unknown as NewsArticle[];
         state.lastFetched = new Date().toISOString();
       })
       .addCase(fetchNewsFromAPI.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload as string;
+      })
+      .addCase(fetchTopHeadlines.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchTopHeadlines.fulfilled, (state, action) => {
+        state.loading = false;
+        state.liveArticles = action.payload as unknown as NewsArticle[];
+        state.lastFetched = new Date().toISOString();
+      })
+      .addCase(fetchTopHeadlines.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload as string;
       })

@@ -11,15 +11,15 @@ import Toast from 'react-native-toast-message';
 
 export default function TabLayout() {
   const dispatch = useDispatch<AppDispatch>();
-  const { isAuthenticated, profile } = useSelector((state: RootState) => state.auth);
+  const { isAuthenticated, initialized, profile } = useSelector((state: RootState) => state.auth);
   const [showMenu, setShowMenu] = useState(false);
   const insets = useSafeAreaInsets();
 
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (initialized && !isAuthenticated) {
       router.replace('/auth');
     }
-  }, [isAuthenticated]);
+  }, [initialized, isAuthenticated]);
 
   const handleSignOut = async () => {
     try {
@@ -53,11 +53,7 @@ export default function TabLayout() {
   };
 
   const handleNotifications = () => {
-    Toast.show({
-      type: 'info',
-      text1: 'Notifications',
-      text2: 'Notification settings will be available soon.',
-    });
+    router.push('/notifications');
     setShowMenu(false);
   };
 

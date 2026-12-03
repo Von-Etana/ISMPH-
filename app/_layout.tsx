@@ -9,7 +9,7 @@ import { useFrameworkReady } from '@/hooks/useFrameworkReady';
 import { store, AppDispatch, RootState } from '@/src/store';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
 import { supabase } from '@/src/services/supabase';
-import { setUser } from '@/src/store/slices/authSlice';
+import { restoreSession, setUser } from '@/src/store/slices/authSlice';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Suppress specific warnings that can cause issues
@@ -38,7 +38,7 @@ function AuthListener({ children }: { children: React.ReactNode }) {
   const dispatch = useDispatch<AppDispatch>();
   const router = useRouter();
   const segments = useSegments();
-  const { isAuthenticated, profile } = useSelector((state: RootState) => state.auth);
+  const { initialized, isAuthenticated, profile } = useSelector((state: RootState) => state.auth);
   const [isMounted, setIsMounted] = React.useState(false);
   const [isFirstLaunch, setIsFirstLaunch] = React.useState<boolean | null>(null);
 
@@ -50,6 +50,8 @@ function AuthListener({ children }: { children: React.ReactNode }) {
     }, 100);
     return () => clearTimeout(timer);
   }, []);
+
+  useEffect(() => { void dispatch(restoreSession()); }, [dispatch]);
 
   // Check onboarding status
   useEffect(() => {
@@ -97,21 +99,6 @@ function AuthListener({ children }: { children: React.ReactNode }) {
           if (!inAuthGroup && !inOnboardingGroup && isMounted) {
             setTimeout(() => router.replace('/auth'), 100);
           }
-        } else if (event === 'SIGNED_IN' && session) {
-          // Fetch and update profile
-          try {
-            const { data: profileData } = await supabase
-              .from('profiles')
-              .select('*')
-              .eq('id', session.user.id)
-              .single();
-
-            if (profileData) {
-              dispatch(setUser(profileData));
-            }
-          } catch (error) {
-            console.error('Error fetching profileData:', error);
-          }
         } else if (event === 'TOKEN_REFRESHED') {
           console.log('[Auth] Token refreshed successfully');
         }
@@ -125,13 +112,13 @@ function AuthListener({ children }: { children: React.ReactNode }) {
 
   // Handle navigation protection - only after mounted
   useEffect(() => {
-    if (!isMounted || isFirstLaunch === null) return;
+    if (!initialized || !isMounted || isFirstLaunch === null) return;
 
     const inAuthGroup = segments[0] === 'auth';
     const inOnboardingGroup = segments[0] === 'onboarding';
 
     // Prioritize onboarding if it's the first launch
-    if (isFirstLaunch && !inOnboardingGroup) {
+    if (isFirstLaunch && !inOnboardingGroup && !inAuthGroup) {
       setTimeout(() => router.replace('/onboarding'), 100);
       return;
     }
@@ -140,7 +127,7 @@ function AuthListener({ children }: { children: React.ReactNode }) {
     if (!isFirstLaunch && !isAuthenticated && !inAuthGroup && !inOnboardingGroup) {
       setTimeout(() => router.replace('/auth'), 100);
     }
-  }, [isAuthenticated, segments, router, isMounted, isFirstLaunch]);
+  }, [initialized, isAuthenticated, segments, router, isMounted, isFirstLaunch]);
 
   return <>{children}</>;
 }

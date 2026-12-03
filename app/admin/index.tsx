@@ -13,6 +13,7 @@ import { router, Href } from 'expo-router';
 import { RootState, AppDispatch } from '@/src/store';
 import { fetchDiseases } from '@/src/store/slices/diseasesSlice';
 import { fetchApprovedReports, fetchReportStats } from '@/src/store/slices/reportsSlice';
+import { supabase } from '@/src/services/supabase';
 import { Disease } from '@/src/types';
 import { Card } from '@/src/components/Card';
 import { Badge } from '@/src/components/Badge';
@@ -45,7 +46,14 @@ export default function AdminDashboard() {
     loadData();
   }, []);
 
+  const [counts, setCounts] = useState({ users: '—', critical: '—' });
+
   const loadData = async () => {
+    const [users, critical] = await Promise.all([
+      supabase.from('profiles').select('id', {count: 'exact', head: true}),
+      supabase.from('feedback').select('id', {count: 'exact', head: true}).eq('status', 'critical'),
+    ]);
+    setCounts({users: users.count?.toLocaleString() ?? '—', critical: critical.count?.toLocaleString() ?? '—'});
     await Promise.all([
       dispatch(fetchDiseases()),
       dispatch(fetchApprovedReports()),
@@ -65,13 +73,11 @@ export default function AdminDashboard() {
   const totalRecovered = diseases.reduce((sum: number, d: Disease) => sum + d.recovered, 0);
   const activeCases = totalCases - totalRecovered - totalDeaths;
 
-  // Mock admin stats (modified to use real stats where available)
   const adminStats = {
-    totalUsers: 1247,
+    totalUsers: counts.users,
     totalReports: reportStats.total,
     pendingReports: reportStats.pending,
-    resolvedFeedback: 156,
-    criticalAlerts: 3,
+    criticalAlerts: counts.critical,
   };
 
   if (diseasesLoading && diseases.length === 0) {
@@ -166,7 +172,7 @@ export default function AdminDashboard() {
               <View style={[styles.statIcon, { backgroundColor: COLORS.success + '20' }]}>
                 <Activity size={24} color={COLORS.success} />
               </View>
-              <Text style={styles.statValue}>{totalCases.toLocaleString()}</Text>
+              <Text style={styles.statValue}>{activeCases.toLocaleString()}</Text>
               <Text style={styles.statLabel}>Active Cases</Text>
             </Card>
           </View>
@@ -195,39 +201,6 @@ export default function AdminDashboard() {
           ))}
         </View>
 
-        {/* Recent Activity */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Recent Activity</Text>
-          <Card style={styles.activityCard} variant="outlined">
-            <View style={styles.activityItem}>
-              <Badge label="Report" variant="custom" style={{ backgroundColor: COLORS.warning }} />
-              <View style={styles.activityContent}>
-                <Text style={styles.activityTitle}>New report submitted</Text>
-                <Text style={styles.activityMeta}>Equipment shortage at Ikeja PHC • 2 hours ago</Text>
-              </View>
-            </View>
-          </Card>
-
-          <Card style={styles.activityCard} variant="outlined">
-            <View style={styles.activityItem}>
-              <Badge label="Feedback" variant="custom" style={{ backgroundColor: COLORS.error }} />
-              <View style={styles.activityContent}>
-                <Text style={styles.activityTitle}>Critical feedback received</Text>
-                <Text style={styles.activityMeta}>Long wait times at Victoria Island • 4 hours ago</Text>
-              </View>
-            </View>
-          </Card>
-
-          <Card style={styles.activityCard} variant="outlined">
-            <View style={styles.activityItem}>
-              <Badge label="User" variant="custom" style={{ backgroundColor: COLORS.success }} />
-              <View style={styles.activityContent}>
-                <Text style={styles.activityTitle}>New user registered</Text>
-                <Text style={styles.activityMeta}>Staff account from Kano • 6 hours ago</Text>
-              </View>
-            </View>
-          </Card>
-        </View>
       </ScrollView>
     </View>
   );

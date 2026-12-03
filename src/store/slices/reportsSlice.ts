@@ -3,7 +3,6 @@ import { supabase } from '../../services/supabase';
 import { STATE_PROGRAM_OFFICERS } from '../../constants/newsData';
 import { Report } from '../../types';
 import { toApiError } from '../../types/supabase';
-import { notificationService } from '../../services/notificationService';
 
 interface ReportsState {
   reports: Report[];
@@ -39,20 +38,16 @@ export const fetchReportStats = createAsyncThunk<
   'reports/fetchStats',
   async (_, { rejectWithValue }) => {
     try {
-      const { data, error } = await supabase
-        .from('reports')
-        .select('status');
-
-      if (error) throw error;
-
-      const stats = {
-        total: data.length,
-        pending: data.filter(r => r.status === 'pending').length,
-        approved: data.filter(r => r.status === 'approved').length,
-        rejected: data.filter(r => r.status === 'rejected').length,
-      };
-
-      return stats;
+      async function count(status?: Report['status']) {
+        const query = supabase.from('reports').select('id', {head: true, count: 'exact'});
+        const result = await (status ? query.eq('status', status) : query);
+        if (result.error) throw result.error;
+        return result.count ?? 0;
+      }
+      const [total, pending, approved, rejected] = await Promise.all([
+        count(), count('pending'), count('approved'), count('rejected'),
+      ]);
+      return {total, pending, approved, rejected};
     } catch (error) {
       const apiError = toApiError(error);
       return rejectWithValue(apiError.message);
@@ -92,13 +87,16 @@ export const fetchAllReports = createAsyncThunk<
   'reports/fetchAll',
   async (_, { rejectWithValue }) => {
     try {
-      const { data, error } = await supabase
-        .from('reports')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
-      return (data || []) as Report[];
+      const reports: Report[] = [];
+      const pageSize = 500;
+      for (let offset = 0; ; offset += pageSize) {
+        const {data, error} = await supabase.from('reports').select('*')
+          .order('created_at', {ascending:false}).order('id')
+          .range(offset, offset + pageSize - 1);
+        if (error) throw error;
+        reports.push(...(data as Report[]));
+        if (data.length < pageSize) return reports;
+      }
     } catch (error) {
       const apiError = toApiError(error);
       return rejectWithValue(apiError.message);
@@ -147,8 +145,6 @@ export const updateReportStatus = createAsyncThunk<
       if (error) throw error;
       if (!data) throw new Error('Failed to update report status');
 
-      // Trigger notification (fire and forget for now)
-      notificationService.sendStatusUpdate(data.user_id, status, data.title);
 
       return data as Report;
     } catch (error) {
@@ -159,6 +155,7 @@ export const updateReportStatus = createAsyncThunk<
 );
 
 interface SubmitReportParams {
+  submission_key: string;
   user_id: string;
   state: string;
   title: string;
@@ -183,22 +180,19 @@ export const submitReport = createAsyncThunk<
       const stateKey = reportData.state.toLowerCase();
       const officer = STATE_PROGRAM_OFFICERS[stateKey as keyof typeof STATE_PROGRAM_OFFICERS];
 
-      if (!officer) {
-        throw new Error('No program officer found for this state');
-      }
-
       // Submit the report
       const { data, error } = await supabase
         .from('reports')
         .insert({
           user_id: reportData.user_id,
+          submission_key: reportData.submission_key,
           state: reportData.state,
           title: reportData.title,
           category: reportData.category,
           description: reportData.description,
           priority: reportData.priority,
           media_urls: reportData.media_urls || [],
-          assigned_officer: officer.email,
+          assigned_officer: officer?.email || null,
           reporter_name: reportData.reporter_name,
           reporter_phone: reportData.reporter_phone,
           reporter_address: reportData.reporter_address,
@@ -209,11 +203,14 @@ export const submitReport = createAsyncThunk<
         .select()
         .single();
 
+      if (error?.code === '23505') {
+        const previous = await supabase.from('reports').select('*')
+          .eq('user_id', reportData.user_id).eq('submission_key', reportData.submission_key).single();
+        if (previous.data && !previous.error) return previous.data as Report;
+      }
       if (error) throw error;
       if (!data) throw new Error('Failed to create report');
 
-      // Notify admins of new submission
-      notificationService.notifyAdmins(data.title, data.reporter_name || 'Anonymous');
 
       return data as Report;
     } catch (error) {

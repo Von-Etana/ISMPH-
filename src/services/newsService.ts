@@ -3,6 +3,12 @@ import { NewsArticle, NewsStatus } from '../types';
 import { toApiError } from '../types/supabase';
 
 export const newsService = {
+  async syncLatestNews(): Promise<NewsArticle[]> {
+    const { data, error } = await supabase.functions.invoke('sync-health-news');
+    if (error) throw error;
+    return (data?.articles || []) as NewsArticle[];
+  },
+
   async fetchApprovedNews(): Promise<NewsArticle[]> {
     try {
       const { data, error } = await supabase

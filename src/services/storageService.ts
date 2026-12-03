@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
+import { Platform } from 'react-native';
 import { decode } from 'base64-arraybuffer';
 import { compressImage } from '../utils/imageProcess';
 
@@ -34,28 +35,13 @@ export const storageService = {
         const compressedUri = uri.endsWith('.gif') ? uri : await compressImage(uri);
         if (onProgress) onProgress(uri, 0.3);
 
-        // 3. Get file info
-        const fileInfo = await FileSystem.getInfoAsync(compressedUri);
-        if (!fileInfo.exists) {
-          results.push({ url: null, error: `File not found: ${compressedUri}` });
-          if (onProgress) onProgress(uri, 0);
-          continue;
-        }
-
-        // 4. Prepare file name and path
-        const fileName = compressedUri.split('/').pop() || `upload_${Date.now()}`;
-        const fileExt = fileName.split('.').pop()?.toLowerCase() || 'jpg';
-        const timestamp = Date.now();
-        const filePath = `${path}/${timestamp}_${fileName}`;
-
-        // 5. Read file as base64
-        const base64 = await FileSystem.readAsStringAsync(compressedUri, {
-          encoding: 'base64',
-        });
+        const fileName = compressedUri.split('/').pop()?.split('?')[0] || 'photo.jpg';
+        const extension = uri.endsWith('.gif') ? 'gif' : 'jpg';
+        const filePath = `${path}/${Date.now()}_${Math.random().toString(36).slice(2)}.${extension}`;
+        const arrayBuffer = Platform.OS === 'web'
+          ? await (await fetch(compressedUri)).arrayBuffer()
+          : decode(await FileSystem.readAsStringAsync(compressedUri, { encoding: 'base64' }));
         if (onProgress) onProgress(uri, 0.5);
-
-        // 6. Convert base64 to ArrayBuffer
-        const arrayBuffer = decode(base64);
 
         // 7. Upload to Supabase
         // Note: Real-time progress on RN for a single file can be tricky with base64 conversion
@@ -63,8 +49,8 @@ export const storageService = {
         const { data, error } = await supabase.storage
           .from(bucket)
           .upload(filePath, arrayBuffer, {
-            contentType: `image/${fileExt === 'png' ? 'png' : 'jpeg'}`,
-            upsert: true,
+            contentType: `image/${extension === 'gif' ? 'gif' : 'jpeg'}`,
+            upsert: false,
           });
 
         if (error) {
@@ -74,14 +60,8 @@ export const storageService = {
           continue;
         }
 
-        // 8. Get Public URL
-        if (onProgress) onProgress(uri, 0.9);
-        const { data: { publicUrl } } = supabase.storage
-          .from(bucket)
-          .getPublicUrl(filePath);
-
-        if (onProgress) onProgress(uri, 1.0);
-        results.push({ url: publicUrl, error: null, fileName });
+        if (onProgress) onProgress(uri, 1);
+        results.push({ url: data.path, error: null, fileName });
       } catch (err: any) {
         console.error('[StorageService] Unexpected error:', err);
         results.push({ url: null, error: err.message || 'Unknown error' });

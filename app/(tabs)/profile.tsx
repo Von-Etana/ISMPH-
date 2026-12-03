@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Alert, Platform } from 'react-native';
 import { useSelector, useDispatch } from 'react-redux';
 import { router } from 'expo-router';
@@ -10,11 +10,18 @@ import { COLORS, SPACING, TYPOGRAPHY } from '@/src/constants/theme';
 import { User, Settings, LogOut, Bell, Globe, Camera } from 'lucide-react-native';
 import Toast from 'react-native-toast-message';
 import * as ImagePicker from 'expo-image-picker';
+import { storageService } from '@/src/services/storageService';
+import { supabase } from '@/src/services/supabase';
 
 export default function ProfileScreen() {
   const dispatch = useDispatch<AppDispatch>();
   const { profile } = useSelector((state: RootState) => state.auth);
   const [profileImage, setProfileImage] = useState<string | null>(null);
+  const [savingImage, setSavingImage] = useState(false);
+
+  useEffect(() => {
+    setProfileImage(profile?.avatar_url || null);
+  }, [profile?.avatar_url]);
 
   const handleSignOut = async () => {
     try {
@@ -60,6 +67,7 @@ export default function ProfileScreen() {
   };
 
   const pickImage = async () => {
+    if (savingImage) return;
     const hasPermission = await requestPermissions();
     if (!hasPermission) return;
 
@@ -71,12 +79,21 @@ export default function ProfileScreen() {
     });
 
     if (!result.canceled && result.assets && result.assets[0]) {
-      setProfileImage(result.assets[0].uri);
-      Toast.show({
-        type: 'success',
-        text1: 'Profile Picture Updated',
-        text2: 'Your profile picture has been changed',
-      });
+      if (!profile?.id) return;
+      setSavingImage(true);
+      try {
+        const [upload] = await storageService.uploadFiles([result.assets[0].uri], undefined, 'avatars', profile.id);
+        if (!upload.url) throw new Error(upload.error || 'Image upload failed');
+        const { data: publicData } = supabase.storage.from('avatars').getPublicUrl(upload.url);
+        const { error } = await supabase.from('profiles').update({ avatar_url: publicData.publicUrl }).eq('id', profile.id);
+        if (error) throw error;
+        setProfileImage(publicData.publicUrl);
+        Toast.show({ type: 'success', text1: 'Profile Picture Updated' });
+      } catch (error) {
+        Toast.show({ type: 'error', text1: 'Profile Picture Failed', text2: error instanceof Error ? error.message : 'Please try again' });
+      } finally {
+        setSavingImage(false);
+      }
     }
   };
 
@@ -122,11 +139,7 @@ export default function ProfileScreen() {
 
           <Card style={styles.menuCard}>
             <TouchableOpacity style={styles.menuItem} onPress={() => {
-              Toast.show({
-                type: 'info',
-                text1: 'Notifications',
-                text2: 'Notification settings will be available soon.',
-              });
+              router.push('/notifications');
             }}>
               <View style={styles.menuLeft}>
                 <Bell size={24} color={COLORS.text} />
@@ -144,8 +157,8 @@ export default function ProfileScreen() {
               const nextLanguage = languages[nextIndex];
               Toast.show({
                 type: 'info',
-                text1: 'Language Changed',
-                text2: `Switched to ${nextLanguage}. Full app translation will be implemented soon.`,
+                text1: 'Language',
+                text2: `${nextLanguage} is not available yet. English remains active.`,
               });
             }}>
               <View style={styles.menuLeft}>
@@ -182,7 +195,7 @@ const styles = StyleSheet.create({
   header: {
     backgroundColor: COLORS.primary,
     padding: SPACING.lg,
-    paddingTop: SPACING.xl + 20,
+    paddingTop: SPACING.sm,
     alignItems: 'center',
   },
   logo: { width: 60, height: 60, marginBottom: SPACING.sm },

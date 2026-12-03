@@ -96,7 +96,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: COLORS.primary,
     paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.xl + 20,
+    paddingTop: SPACING.sm,
     paddingBottom: SPACING.md,
   },
   backButton: {

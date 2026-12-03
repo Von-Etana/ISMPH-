@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import { Linking } from 'react-native';
+import { supabase } from '@/src/services/supabase';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -20,6 +22,21 @@ import { useSelector, useDispatch } from 'react-redux';
 import { RootState, AppDispatch } from '@/src/store';
 import { fetchAllReports, updateReportStatus } from '@/src/store/slices/reportsSlice';
 import { Report } from '@/src/types';
+
+function ReportPhoto({ path }: { path: string }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    let active = true;
+    if (/^https?:\/\//i.test(path)) setUrl(path);
+    else supabase.storage.from('report-attachments').createSignedUrl(path, 600).then(({ data }) => {
+      if (active) setUrl(data?.signedUrl || '');
+    });
+    return () => { active = false; };
+  }, [path]);
+  return url ? <TouchableOpacity style={styles.mediaGridItem} onPress={() => Linking.openURL(url)}>
+    <Image source={{uri:url}} style={styles.mediaGridImage} />
+  </TouchableOpacity> : <Text>Photo unavailable</Text>;
+}
 
 export default function AdminReportsScreen() {
   const dispatch = useDispatch<AppDispatch>();
@@ -307,16 +324,7 @@ export default function AdminReportsScreen() {
                   <Text style={styles.mediaTitle}>Attached Media ({selectedReport.media_urls.length})</Text>
                   <View style={styles.mediaGrid}>
                     {selectedReport.media_urls.map((url, index) => (
-                      <TouchableOpacity 
-                        key={index} 
-                        style={styles.mediaGridItem}
-                        onPress={() => {
-                          // In a real app, this would open a full-screen viewer
-                          Alert.alert('View Image', 'Opening full screen viewer...');
-                        }}
-                      >
-                        <Image source={{ uri: url }} style={styles.mediaGridImage} />
-                      </TouchableOpacity>
+                      <ReportPhoto key={url} path={url} />
                     ))}
                   </View>
                 </View>

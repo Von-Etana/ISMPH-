@@ -82,11 +82,7 @@ export const updateUserRole = createAsyncThunk<
   async ({ userId, role }, { rejectWithValue }) => {
     try {
       const { data, error } = await supabase
-        .from('profiles')
-        .update({ role })
-        .eq('id', userId)
-        .select()
-        .single();
+        .rpc('change_profile_role', { target: userId, desired: role }).single();
 
       if (error) throw error;
       if (!data) throw new Error('Failed to update user role');

@@ -1,4 +1,8 @@
-import React, { useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { RootState } from '@/src/store';
+import { supabase } from '@/src/services/supabase';
+import { useFeedbackRecords } from '@/src/services/feedbackRecords';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -27,68 +31,12 @@ import {
   MessageSquare,
 } from 'lucide-react-native';
 import Toast from 'react-native-toast-message';
-
-const PHC_FACILITIES = [
-  { id: '1', name: 'Ikeja Primary Healthcare Centre', state: 'Lagos', address: 'Ikeja LGA', reports: 5 },
-  { id: '2', name: 'Lekki PHC', state: 'Lagos', address: 'Lekki Phase 1', reports: 3 },
-  { id: '3', name: 'Victoria Island Health Center', state: 'Lagos', address: 'Victoria Island', reports: 2 },
-  { id: '4', name: 'Wuse District Hospital', state: 'Abuja', address: 'Wuse Zone 3', reports: 4 },
-  { id: '5', name: 'Garki General Hospital', state: 'Abuja', address: 'Garki Area 11', reports: 1 },
-  { id: '6', name: 'Kano Municipal PHC', state: 'Kano', address: 'Kano Municipal', reports: 6 },
-  { id: '7', name: 'Fagge Health Centre', state: 'Kano', address: 'Fagge LGA', reports: 2 },
-  { id: '8', name: 'Kaduna Central PHC', state: 'Kaduna', address: 'Kaduna Central', reports: 3 },
-];
-
-const STATE_STATS = [
-  { state: 'Lagos', total: 10, pending: 4, resolved: 5, critical: 1 },
-  { state: 'Abuja', total: 8, pending: 3, resolved: 5, critical: 0 },
-  { state: 'Kano', total: 12, pending: 5, resolved: 6, critical: 1 },
-  { state: 'Kaduna', total: 6, pending: 2, resolved: 4, critical: 0 },
-];
-
-const MY_FEEDBACK_DATA = [
-  {
-    id: '1',
-    facility: 'Ikeja Primary Healthcare Centre',
-    issue: 'Equipment Shortage',
-    category: 'Equipment Shortage',
-    tags: ['Urgent', 'Equipment'],
-    description: 'X-ray machine not working for 2 weeks',
-    status: 'pending',
-    isRead: true,
-    actionTaken: 'Under review by state admin',
-    adminMessage: 'We have received your report. Our technical team will visit the facility within 48 hours.',
-    submittedAt: '2025-10-28T10:30:00',
-  },
-  {
-    id: '2',
-    facility: 'Lekki PHC',
-    issue: 'Excellent Staff Service',
-    category: 'Service Quality',
-    tags: ['Compliment', 'Staff'],
-    description: 'Nurses were very professional and caring',
-    status: 'resolved',
-    isRead: true,
-    actionTaken: 'Feedback shared with staff',
-    adminMessage: 'Thank you for your positive feedback! We have commended the staff for their excellent service.',
-    submittedAt: '2025-10-25T14:20:00',
-  },
-  {
-    id: '3',
-    facility: 'Victoria Island Health Center',
-    issue: 'Long Wait Times',
-    category: 'Wait Times',
-    tags: ['Complaint', 'Routine'],
-    description: 'Waited 3 hours for consultation',
-    status: 'critical',
-    isRead: false,
-    actionTaken: null,
-    adminMessage: null,
-    submittedAt: '2025-10-27T09:15:00',
-  },
-];
+import { fetchFacilities } from '@/src/store/slices/facilitiesSlice';
+import { AppDispatch } from '@/src/store';
 
 export default function FeedbackScreen() {
+  const dispatch = useDispatch<AppDispatch>();
+  const { facilities, loading: facilitiesLoading, error: facilitiesError } = useSelector((state: RootState) => state.facilities);
   const [showPHCList, setShowPHCList] = useState(false);
   const [showFeedbackForm, setShowFeedbackForm] = useState(false);
   const [showMyFeedback, setShowMyFeedback] = useState(false);
@@ -100,7 +48,19 @@ export default function FeedbackScreen() {
   const [selectedCategory, setSelectedCategory] = useState('Service Quality');
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
 
-  const filteredPHC = PHC_FACILITIES.filter(
+  useEffect(() => {
+    void dispatch(fetchFacilities());
+  }, [dispatch]);
+
+  const profile = useSelector((state: RootState) => state.auth.profile);
+  const {records, error, refresh} = useFeedbackRecords(profile?.id || '');
+  const [saving, setSaving] = useState(false);
+  const stateStats = STATES.map(state => {
+    const rows = records.filter(row => row.state === state);
+    return {state,total:rows.length,pending:rows.filter(r=>r.status==='pending').length,
+      resolved:rows.filter(r=>r.status==='resolved').length,critical:rows.filter(r=>r.status==='critical').length};
+  });
+  const filteredPHC = facilities.filter(
     (phc) =>
       (selectedState === 'All' || phc.state === selectedState) &&
       (searchQuery === '' || phc.name.toLowerCase().includes(searchQuery.toLowerCase()))
@@ -112,7 +72,7 @@ export default function FeedbackScreen() {
     );
   };
 
-  const handleSubmitFeedback = () => {
+  const handleSubmitFeedback = async () => {
     if (!selectedFacility || !feedbackText || selectedTags.length === 0) {
       Toast.show({
         type: 'error',
@@ -122,6 +82,15 @@ export default function FeedbackScreen() {
       return;
     }
 
+    if (!profile || saving) return;
+    setSaving(true);
+    const result = await supabase.from('feedback').insert({
+      user_id:profile.id, facility_name:selectedFacility.name, state:selectedFacility.state,
+      description:feedbackText.trim(), category:selectedCategory, tags:selectedTags, status:'pending',
+    });
+    setSaving(false);
+    if (result.error) {Toast.show({type:'error',text1:'Feedback could not be saved',text2:result.error.message}); return;}
+    refresh();
     Toast.show({
       type: 'success',
       text1: 'Feedback Submitted',
@@ -183,8 +152,9 @@ export default function FeedbackScreen() {
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>State PHC Reports Summary</Text>
-          {STATE_STATS.map((stat) => (
+          <Text style={styles.sectionTitle}>My feedback by state</Text>
+          {error && <Text>{error}</Text>}
+          {stateStats.map((stat) => (
             <Card key={stat.state} style={styles.stateCard} variant="outlined">
               <View style={styles.stateHeader}>
                 <Text style={styles.stateName}>{stat.state}</Text>
@@ -273,7 +243,7 @@ export default function FeedbackScreen() {
                   <Text style={styles.phcName}>{phc.name}</Text>
                 </View>
                 <Text style={styles.phcAddress}>{phc.address}, {phc.state}</Text>
-                <Text style={styles.phcReports}>{phc.reports} reports submitted</Text>
+                <Text style={styles.phcReports}>{records.filter(row => row.facility === phc.name).length} reports submitted</Text>
               </Card>
             ))}
           </ScrollView>
@@ -293,7 +263,7 @@ export default function FeedbackScreen() {
           <ScrollView style={styles.formContainer}>
             <Text style={styles.formLabel}>Select Facility *</Text>
             <ScrollView style={styles.facilityList}>
-              {PHC_FACILITIES.map((phc) => (
+              {facilitiesLoading ? <Text>Loading facilities…</Text> : facilitiesError ? <Text>{facilitiesError}</Text> : filteredPHC.map((phc) => (
                 <TouchableOpacity
                   key={phc.id}
                   style={[
@@ -352,7 +322,7 @@ export default function FeedbackScreen() {
 
             <View style={styles.formActions}>
               <Button title="Cancel" onPress={() => setShowFeedbackForm(false)} variant="outline" style={{ flex: 1, marginRight: SPACING.sm }} />
-              <Button title="Submit" onPress={handleSubmitFeedback} style={{ flex: 1 }} />
+              <Button title="Submit" onPress={handleSubmitFeedback} loading={saving} style={{ flex: 1 }} />
             </View>
           </ScrollView>
         </View>
@@ -362,14 +332,14 @@ export default function FeedbackScreen() {
       <Modal visible={showMyFeedback} animationType="slide" presentationStyle="pageSheet">
         <View style={styles.modalContainer}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>My Feedback ({MY_FEEDBACK_DATA.length})</Text>
+            <Text style={styles.modalTitle}>My Feedback ({records.length})</Text>
             <TouchableOpacity onPress={() => setShowMyFeedback(false)}>
               <X size={24} color={COLORS.text} />
             </TouchableOpacity>
           </View>
 
           <ScrollView style={styles.feedbackList}>
-            {MY_FEEDBACK_DATA.map((feedback) => (
+            {records.map((feedback) => (
               <TouchableOpacity
                 key={feedback.id}
                 onPress={() => setSelectedFeedback(feedback)}
@@ -510,7 +480,7 @@ export default function FeedbackScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
-  header: { backgroundColor: COLORS.primary, padding: SPACING.lg, paddingTop: SPACING.xl + 20, alignItems: 'center' },
+  header: { backgroundColor: COLORS.primary, padding: SPACING.md, paddingTop: SPACING.sm, alignItems: 'center' },
   logo: { width: 60, height: 60, marginBottom: SPACING.sm },
   headerTitle: { ...TYPOGRAPHY.h2, color: COLORS.white },
   headerSubtitle: { ...TYPOGRAPHY.body2, color: COLORS.white, opacity: 0.9, marginTop: SPACING.xs },

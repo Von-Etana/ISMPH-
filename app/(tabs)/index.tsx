@@ -17,13 +17,13 @@ import { RootState, AppDispatch } from '@/src/store';
 import { fetchDiseases } from '@/src/store/slices/diseasesSlice';
 import { Disease, Report } from '@/src/types';
 import { fetchApprovedReports } from '@/src/store/slices/reportsSlice';
+import { fetchApprovedNews, fetchTopHeadlines } from '@/src/store/slices/newsSlice';
 import { Card } from '@/src/components/Card';
 import { Badge } from '@/src/components/Badge';
 import { LoadingSpinner } from '@/src/components/LoadingSpinner';
 import { SocialFooter } from '@/src/components/SocialFooter';
 import { ChatbotFAB } from '@/src/components/ChatbotFAB';
 import { COLORS, SPACING, TYPOGRAPHY, ZONES, THEMATIC_CATEGORIES } from '@/src/constants/theme';
-import { getNewsByCategory } from '@/src/constants/newsData';
 import {
   Plus, Upload, TrendingUp, ChevronDown, ChevronUp,
   BarChart3, Users, Activity, AlertCircle, Share2
@@ -36,6 +36,7 @@ export default function HomeScreen() {
   const { profile } = useSelector((state: RootState) => state.auth);
   const { diseases, loading: diseasesLoading } = useSelector((state: RootState) => state.diseases);
   const { reports } = useSelector((state: RootState) => state.reports);
+  const { articles: approvedNews, liveArticles } = useSelector((state: RootState) => state.news);
 
   const [refreshing, setRefreshing] = useState(false);
   const [showAnalytics, setShowAnalytics] = useState(false);
@@ -45,7 +46,12 @@ export default function HomeScreen() {
   }, []);
 
   const loadData = async () => {
-    await Promise.all([dispatch(fetchDiseases()), dispatch(fetchApprovedReports())]);
+    await Promise.all([
+      dispatch(fetchDiseases()),
+      dispatch(fetchApprovedReports()),
+      dispatch(fetchApprovedNews()),
+      dispatch(fetchTopHeadlines()),
+    ]);
   };
 
   const onRefresh = async () => {
@@ -192,7 +198,7 @@ export default function HomeScreen() {
                       </Text>
                       <View style={styles.categoryNewsCount}>
                         <Text style={styles.categoryNewsCountText}>
-                          {getNewsByCategory(category.name).length} articles
+                          {[...approvedNews, ...liveArticles].filter(article => article.category === category.name).length} articles
                         </Text>
                       </View>
                     </Card>
@@ -288,7 +294,7 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
-  header: { backgroundColor: COLORS.primary, padding: SPACING.lg, paddingTop: SPACING.xl + 20, alignItems: 'center' },
+  header: { backgroundColor: COLORS.primary, padding: SPACING.md, paddingTop: SPACING.sm, alignItems: 'center' },
   logo: { width: 80, height: 80, marginBottom: SPACING.sm },
   headerTitle: { ...TYPOGRAPHY.h2, color: COLORS.white },
   headerSubtitle: { ...TYPOGRAPHY.body2, color: COLORS.white, opacity: 0.9, marginTop: SPACING.xs },
