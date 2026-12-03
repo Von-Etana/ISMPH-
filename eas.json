@@ -16,7 +16,6 @@
       },
       "ios": {
         "resourceClass": "m-medium",
-        "image": "macos-sonoma-14.4-xcode-15.4",
         "env": {
           "RCT_NEW_ARCH_ENABLED": "1"
         }
@@ -36,7 +35,6 @@
       },
       "ios": {
         "resourceClass": "m-medium",
-        "image": "macos-sonoma-14.4-xcode-15.4",
         "env": {
           "RCT_NEW_ARCH_ENABLED": "1"
         }
@@ -59,7 +57,6 @@
       },
       "ios": {
         "resourceClass": "m-medium",
-        "image": "macos-sonoma-14.4-xcode-15.4",
         "cache": {
           "disabled": true
         },
@@ -82,7 +79,7 @@
     "production": {
       "ios": {
         "appleId": "stevietany@gmail.com",
-        "ascAppId": "U72L469844"
+        "ascAppId": "6755587343"
       },
       "android": {
         "track": "alpha"
