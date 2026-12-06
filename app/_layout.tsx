@@ -51,6 +51,12 @@ function AuthListener({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(timer);
   }, []);
 
+  // An authenticated user has completed the onboarding gate, even if the
+  // in-memory first-launch check finished before the login request.
+  useEffect(() => {
+    if (isAuthenticated) setIsFirstLaunch(false);
+  }, [isAuthenticated]);
+
   useEffect(() => { void dispatch(restoreSession()); }, [dispatch]);
 
   // Check onboarding status
@@ -118,7 +124,7 @@ function AuthListener({ children }: { children: React.ReactNode }) {
     const inOnboardingGroup = segments[0] === 'onboarding';
 
     // Prioritize onboarding if it's the first launch
-    if (isFirstLaunch && !inOnboardingGroup && !inAuthGroup) {
+    if (!isAuthenticated && isFirstLaunch && !inOnboardingGroup && !inAuthGroup) {
       setTimeout(() => router.replace('/onboarding'), 100);
       return;
     }
