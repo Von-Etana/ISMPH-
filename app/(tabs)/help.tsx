@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Linking } from 'react-native';
 import { router } from 'expo-router';
 import { ArrowLeft, HelpCircle, FileText, Shield, Mail } from 'lucide-react-native';
 import { COLORS, SPACING, TYPOGRAPHY } from '@/src/constants/theme';
@@ -56,7 +56,7 @@ export default function HelpScreen() {
 
         <Text style={styles.sectionTitle}>More Information</Text>
 
-        <TouchableOpacity style={styles.actionItem}>
+        <TouchableOpacity style={styles.actionItem} onPress={() => Linking.openURL('https://ismph.org/terms')}>
           <FileText size={24} color={COLORS.primary} />
           <View style={styles.actionTextContainer}>
             <Text style={styles.actionTitle}>Terms of Service</Text>
@@ -64,7 +64,7 @@ export default function HelpScreen() {
           </View>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.actionItem}>
+        <TouchableOpacity style={styles.actionItem} onPress={() => Linking.openURL('https://ismph.org/privacy')}>
           <Shield size={24} color={COLORS.primary} />
           <View style={styles.actionTextContainer}>
             <Text style={styles.actionTitle}>Privacy Policy</Text>
@@ -72,11 +72,11 @@ export default function HelpScreen() {
           </View>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.actionItem}>
+        <TouchableOpacity style={styles.actionItem} onPress={() => Linking.openURL('mailto:info@ismph.org')}>
           <Mail size={24} color={COLORS.primary} />
           <View style={styles.actionTextContainer}>
             <Text style={styles.actionTitle}>Contact Support</Text>
-            <Text style={styles.actionSubtitle}>support@ismph.org</Text>
+            <Text style={styles.actionSubtitle}>info@ismph.org · +234 803 962 7357</Text>
           </View>
         </TouchableOpacity>
 

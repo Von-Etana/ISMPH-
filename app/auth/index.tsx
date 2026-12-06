@@ -9,6 +9,7 @@ import {
   Platform,
   Image,
   Modal,
+  Linking,
 } from 'react-native';
 import { router } from 'expo-router';
 import { useDispatch, useSelector } from 'react-redux';
@@ -220,6 +221,22 @@ export default function AuthScreen() {
                 : "Don't have an account? Sign Up"}
             </Text>
           </TouchableOpacity>
+
+          <View style={styles.supportBox}>
+            <Text style={styles.supportTitle}>Need help?</Text>
+            <Text style={styles.supportText}>Contact ISMPH Support</Text>
+            <View style={styles.supportLinks}>
+              <TouchableOpacity onPress={() => Linking.openURL('mailto:info@ismph.org')}>
+                <Text style={styles.supportLink}>info@ismph.org</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => Linking.openURL('tel:+2348039627357')}>
+                <Text style={styles.supportLink}>+234 803 962 7357</Text>
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity onPress={() => router.push('/settings/contact')}>
+              <Text style={styles.supportPageLink}>Open Contact & Support page</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </ScrollView>
 
@@ -363,6 +380,18 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: SPACING.md,
   },
+  supportBox: {
+    marginTop: SPACING.xl,
+    paddingTop: SPACING.md,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.white + '40',
+    alignItems: 'center',
+  },
+  supportTitle: { ...TYPOGRAPHY.body2, color: COLORS.white, fontWeight: '700' },
+  supportText: { ...TYPOGRAPHY.caption, color: COLORS.white + 'CC', marginTop: 2 },
+  supportLinks: { flexDirection: 'row', gap: SPACING.md, marginTop: SPACING.sm },
+  supportLink: { ...TYPOGRAPHY.caption, color: COLORS.accent, textDecorationLine: 'underline' },
+  supportPageLink: { ...TYPOGRAPHY.caption, color: COLORS.white, marginTop: SPACING.sm, textDecorationLine: 'underline' },
   forgotPassword: {
     alignSelf: 'flex-end',
     marginTop: SPACING.xs,
