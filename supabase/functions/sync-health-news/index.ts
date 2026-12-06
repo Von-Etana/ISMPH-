@@ -5,7 +5,13 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-const query = '("public health" OR healthcare OR disease OR vaccination OR hospital OR clinic OR maternal OR medical) AND Nigeria';
+const query = '(health OR healthcare OR hospital OR clinic OR disease OR vaccination OR immunization OR maternal OR newborn OR medical) AND (Nigeria OR Nigerian)';
+const healthTerms = [
+  'health', 'healthcare', 'hospital', 'clinic', 'disease', 'vaccin',
+  'immuniz', 'maternal', 'newborn', 'child health', 'medical', 'phc',
+  'primary health', 'public health', 'ncdc', 'nhia', 'pharmaceutical',
+];
+const nigeriaTerms = ['nigeria', 'nigerian', 'abuja', 'lagos', 'kaduna', 'kano'];
 
 const freshnessWindowDays = 30;
 const freshnessCutoff = () => {
@@ -51,7 +57,10 @@ Deno.serve(async (request) => {
   const articles = payload.articles
     .filter((article: any) => {
       const publishedAt = Date.parse(article.publishedAt || '');
-      return article.title && article.url && Number.isFinite(publishedAt) && publishedAt >= cutoff && publishedAt <= Date.now();
+      const text = `${article.title || ''} ${article.description || ''}`.toLowerCase();
+      const isHealth = healthTerms.some(term => text.includes(term));
+      const isNigeriaRelated = nigeriaTerms.some(term => text.includes(term));
+      return article.title && article.url && isHealth && isNigeriaRelated && Number.isFinite(publishedAt) && publishedAt >= cutoff && publishedAt <= Date.now();
     })
     .map((article: any) => {
       const description = article.description || 'No description available';
