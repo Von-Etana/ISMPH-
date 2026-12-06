@@ -2,7 +2,7 @@
   "expo": {
     "name": "ISMPH Media Tracker",
     "slug": "ismph-media-tracker",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "orientation": "portrait",
     "icon": "./assets/images/app-icon.png",
     "scheme": "ismph",
@@ -19,7 +19,7 @@
         "backgroundColor": "#2E7D32"
       },
       "package": "com.vonetana.boltexponativewind",
-      "versionCode": 13,
+      "versionCode": 14,
       "permissions": [
         "android.permission.INTERNET",
         "android.permission.ACCESS_NETWORK_STATE",
@@ -28,7 +28,7 @@
       ]
     },
     "ios": {
-      "buildNumber": "22",
+      "buildNumber": "23",
       "supportsTablet": true,
       "bundleIdentifier": "com.ismph.mediatracker",
       "infoPlist": {
