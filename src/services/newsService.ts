@@ -15,6 +15,8 @@ export const newsService = {
         .from('news')
         .select('*')
         .eq('status', 'approved')
+        .gte('date', new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10))
+        .lte('date', new Date().toISOString().slice(0, 10))
         .order('date', { ascending: false });
 
       if (error) throw error;

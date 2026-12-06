@@ -7,6 +7,13 @@ const corsHeaders = {
 
 const query = '("public health" OR healthcare OR disease OR vaccination OR hospital OR clinic OR maternal OR medical) AND Nigeria';
 
+const freshnessWindowDays = 30;
+const freshnessCutoff = () => {
+  const cutoff = new Date();
+  cutoff.setUTCDate(cutoff.getUTCDate() - freshnessWindowDays);
+  return cutoff;
+};
+
 function classify(content: string) {
   const text = content.toLowerCase();
   const state = text.includes('kaduna') ? 'Kaduna' : text.includes('kano') ? 'Kano' : text.includes('lagos') ? 'Lagos' : 'National';
@@ -34,13 +41,18 @@ Deno.serve(async (request) => {
   const { data: { user } } = await authClient.auth.getUser();
   if (!user) return new Response(JSON.stringify({ error: 'Authentication required' }), { status: 401, headers: {...corsHeaders, 'Content-Type': 'application/json'} });
 
-  const response = await fetch(`https://newsapi.org/v2/everything?q=${encodeURIComponent(query)}&apiKey=${newsApiKey}&pageSize=20&sortBy=publishedAt&language=en`);
+  const from = freshnessCutoff().toISOString();
+  const response = await fetch(`https://newsapi.org/v2/everything?q=${encodeURIComponent(query)}&from=${encodeURIComponent(from)}&apiKey=${newsApiKey}&pageSize=50&sortBy=publishedAt&language=en`);
   const payload = await response.json();
   if (!response.ok || payload.status !== 'ok') return new Response(JSON.stringify({ error: 'News provider unavailable' }), { status: 502, headers: {...corsHeaders, 'Content-Type': 'application/json'} });
 
   const adminClient = createClient(supabaseUrl, serviceKey);
+  const cutoff = freshnessCutoff().getTime();
   const articles = payload.articles
-    .filter((article: any) => article.title && article.url)
+    .filter((article: any) => {
+      const publishedAt = Date.parse(article.publishedAt || '');
+      return article.title && article.url && Number.isFinite(publishedAt) && publishedAt >= cutoff && publishedAt <= Date.now();
+    })
     .map((article: any) => {
       const description = article.description || 'No description available';
       const classification = classify(`${article.title} ${description}`);

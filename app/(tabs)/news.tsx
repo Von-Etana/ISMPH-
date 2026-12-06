@@ -68,6 +68,14 @@ const getSortDate = (dateStr?: string): number => {
   return 0;
 };
 
+const isCurrentNews = (dateStr?: string): boolean => {
+  const timestamp = getSortDate(dateStr);
+  if (!timestamp) return false;
+  const now = Date.now();
+  const cutoff = now - 30 * 24 * 60 * 60 * 1000;
+  return timestamp >= cutoff && timestamp <= now;
+};
+
 // Category normalization map to fix "zero results" bug
 const CATEGORY_MAP: Record<string, string> = {
   'RMNCAH+N': 'RMNCAH',
@@ -139,9 +147,10 @@ export default function NewsScreen() {
   // Combined data using useMemo for performance and sorting
   const allCombinedData = useMemo(() => {
     const mediaReportsData = convertMediaReports(ALL_MEDIA_REPORTS);
-    const dbArticles = convertNewsArticles(newsArticles);
-    const liveNewsData = convertNewsArticles(liveArticles);
-    const staticNewsData = convertNewsArticles(ALL_NEWS_DATA);
+    const dbArticles = convertNewsArticles(newsArticles).filter(item => isCurrentNews(item.date));
+    const liveNewsData = convertNewsArticles(liveArticles).filter(item => isCurrentNews(item.date));
+    // Static articles are historical reference material and must not be presented as current news.
+    const staticNewsData: CombinedNewsItem[] = [];
 
     // Combine and sort by date descending
     const fallbackNews = dbArticles.length || liveNewsData.length ? [] : staticNewsData;
@@ -150,7 +159,7 @@ export default function NewsScreen() {
       unique.set(item.link || `${item.source}:${item.title}`, item);
     }
     return Array.from(unique.values())
-      .filter(item => item.status === 'approved')
+      .filter(item => item.status === 'approved' && (item.type === 'media' || isCurrentNews(item.date)))
       .sort((a, b) => b.sortDate - a.sortDate);
   }, [newsArticles, liveArticles]);
 
@@ -394,7 +403,7 @@ export default function NewsScreen() {
           <View style={styles.emptyState}>
             <Newspaper size={48} color={COLORS.textSecondary} />
             <Text style={styles.emptyText}>No articles found</Text>
-            <Text style={styles.emptySubtext}>Try adjusting your filters</Text>
+            <Text style={styles.emptySubtext}>No verifiable Nigerian health news from the last 30 days is available. Pull to refresh.</Text>
           </View>
         }
       />
